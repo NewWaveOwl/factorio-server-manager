@@ -28,7 +28,7 @@ impl Generator {
                 self.rendering.set(None);
                 return;
             }
-            if self.step.get() == 2
+            if self.step.get() == 2 && !self.skip.get()
                 && !self.queued.get()
                 // Empty rule fields block approval, but the current terrain
                 // remains usable while the operator finishes typing.
@@ -50,6 +50,7 @@ impl Generator {
         });
         Effect::new(move |_| {
             if self.fresh.get()
+                && !self.skip.get()
                 && let Some(seed) = self.seed_value()
             {
                 self.recent.update(|seeds| {

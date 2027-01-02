@@ -20,6 +20,7 @@ pub struct Generator {
     pub step: RwSignal<usize>,
     pub scenario: RwSignal<String>,
     pub queued: RwSignal<bool>,
+    pub skip: RwSignal<bool>,
     pub auto: RwSignal<bool>,
     pub visible: RwSignal<bool>,
     pub preset: Memo<String>,
@@ -118,6 +119,7 @@ impl Generator {
             }),
             scenario: RwSignal::new(String::new()),
             queued,
+            skip: RwSignal::new(false),
             auto: RwSignal::new(true),
             visible: RwSignal::new(true),
             preset: Memo::new(move |_| {
@@ -174,12 +176,28 @@ impl Generator {
                 vm.world("discover", json!({"vanilla":this.vanilla.get_untracked()}));
             }
         });
+        // A concurrent wizard or expired approval can invalidate the catalog.
+        // Never automatically retry creation or loop on a failing refresh.
+        let recovered = RwSignal::new(false);
+        Effect::new(move |_| {
+            if this.fresh.get() {
+                recovered.set(false);
+            } else if vm.panel.with(|p| p["refresh_catalog"] == true) && !vm.busy.get() {
+                if this.step.get_untracked() > 2 {
+                    this.step.set(2);
+                }
+                if !recovered.get_untracked() {
+                    recovered.set(true);
+                    queued.set(true);
+                }
+            }
+        });
         this.track_previews();
         // One engine job per host. Coalesce slider drags, including edits that
         // arrive while the engine is still rendering the preceding draft.
         Effect::new(move |_| {
             if this.step.get() != 2
-                || !this.auto.get()
+                || (!this.auto.get() && !this.skip.get() && this.scenario.with(String::is_empty))
                 || !invalid_numbers.with(BTreeMap::is_empty)
                 || this.editing.get().is_some()
                 || queued.get()
@@ -189,12 +207,18 @@ impl Generator {
                 return;
             }
             let draft = input.get();
-            if draft.is_null() || requested.with_untracked(|v| v == &draft) {
+            if draft.is_null() || requested.with(|v| v == &draft) {
                 return;
             }
             spawn_local_scoped_with_cancellation(async move {
-                TimeoutFuture::new(650).await;
-                if input.with_untracked(|current| *current == draft) {
+                TimeoutFuture::new(if this.skip.get_untracked() { 180 } else { 650 }).await;
+                if this.step.get_untracked() == 2
+                    && (this.auto.get_untracked()
+                        || this.skip.get_untracked()
+                        || !this.scenario.get_untracked().is_empty())
+                    && requested.with_untracked(|r| *r != draft)
+                    && input.with_untracked(|current| *current == draft)
+                {
                     this.preview();
                 }
             });
@@ -272,6 +296,14 @@ impl Generator {
         });
     }
 
+    pub fn toggle_preview(self) {
+        self.skip.update(|off| *off = !*off);
+        self.visible.set(!self.skip.get_untracked());
+        self.auto.set(true);
+        self.requested.set(Value::Null);
+        self.vm.panel.set(Value::Null);
+    }
+
     pub fn preview(self) {
         if !self.invalid_numbers.with_untracked(BTreeMap::is_empty)
             || self.editing.get_untracked().is_some()
@@ -291,6 +323,10 @@ impl Generator {
         self.requested.set(data.clone());
         let mut data = data;
         if self.scenario.with_untracked(String::is_empty) {
+            if self.skip.get_untracked() {
+                self.vm.world("validate", data);
+                return;
+            }
             data["warm"] = true.into();
             data["render_id"] = format!("{}-{}", client_ms(), seed()).into();
             self.rendering.set(Some(json!({

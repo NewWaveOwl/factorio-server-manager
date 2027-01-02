@@ -644,3 +644,26 @@ No usable memory limit reported. Check the server PC and refresh.	Не удал�
 Check the memory limit for this host.	Проверьте лимит памяти на сервере.	请检查此主机的内存上限。
 Use a different password for joining the game.	Для входа в игру используйте другой пароль.	请为加入游戏设置不同的密码。
 The new server starts stopped with private dashboard access.	Новый сервер будет остановлен. Доступ к панели будет закрытым.	新服务器创建后处于停止状态，控制面板仅限私密访问。
+Skip spawn preview	Пропустить предпросмотр	跳过出生点预览
+Enable spawn preview	Включить предпросмотр	启用出生点预览
+Spawn preview skipped. Map settings verified.	Предпросмотр пропущен. Настройки карты проверены.	已跳过预览，地图设置已验证。
+Checking map settings…	Проверка настроек карты…	正在验证地图设置…
+Spawn preview skipped.	Предпросмотр пропущен.	已跳过出生点预览。
+Retry	Повторить	重试
+Server management	Управление сервером	服务器管理
+Danger zone	Опасные действия	危险操作
+Deleting a server permanently removes its worlds, mods, settings and accounts.	Удаление сервера безвозвратно удалит его миры, моды, настройки и учётные записи.	删除服务器将永久移除其世界、模组、设置和账户。
+Save and stop this server before deletion.	Перед удалением сохраните и остановите сервер.	请先保存并停止此服务器。
+Keep backups	Сохранить резервные копии	保留备份
+Review deletion	Проверить перед удалением	查看删除详情
+Backups will stay on the server PC in 	Резервные копии останутся на сервере в папке 	备份将保留在服务器上的目录
+All backups will also be permanently deleted.	Все резервные копии также будут безвозвратно удалены.	所有备份也将被永久删除。
+Type the exact server name to confirm	Для подтверждения введите точное название сервера	输入完整服务器名称以确认
+Delete server	Удалить сервер	删除服务器
+Server deleted	Сервер удалён	服务器已删除
+Choose another server to continue.	Выберите другой сервер, чтобы продолжить.	请选择其他服务器以继续。
+Storage cleanup incomplete. Check the retired folder on the server PC.	Очистка диска не завершена. Проверьте папку удалённого сервера.	存储清理未完成，请检查主机上已移除的服务器目录。
+Backups kept on the server PC.	Резервные копии сохранены на сервере.	备份已保留在服务器上。
+Server files and backups removed.	Файлы сервера и резервные копии удалены.	服务器文件和备份已删除。
+Cannot confirm server removal. Refresh and review the stopped server again.	Не удалось подтвердить удаление. Обновите страницу и проверьте остановленный сервер.	无法确认服务器是否已删除。请刷新并重新检查已停止的服务器。
+Check the current name, port and map settings before trying again.	Проверьте название, порт и настройки карты перед повторной попыткой.	请检查名称、端口和地图设置后重试。

@@ -211,3 +211,8 @@ html:lang(ru) .live .action { white-space:normal; height:auto; min-height:36px; 
 .live .world-actions .action:disabled { background:#3a3a3a; }
 .live .inspector .choose { display:flex; margin-top:18px; width:100%; }
 .live .inspector .current-world { color:var(--green); }
+
+.live .retirement { overflow-wrap:anywhere; }
+.live .retirement strong { color:#ff918b; }
+.live .retirement label { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:14px 0; }
+.live .retirement button { margin:6px 8px 6px 0; }

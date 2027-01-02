@@ -157,16 +157,28 @@ pub(crate) struct Package {
 }
 
 pub(crate) fn packages(game: &Path, mods: &Path) -> Check<Vec<Package>> {
+    packages_with(game, mods, &info_zip)
+}
+
+pub(crate) fn packages_with(
+    game: &Path,
+    mods: &Path,
+    zip: &impl Fn(&Path) -> Check<Info>,
+) -> Check<Vec<Package>> {
     let mut available = bundled(game)?;
-    available.extend(scan_packages(mods, false)?);
+    available.extend(scan_packages(mods, false, zip)?);
     Ok(available)
 }
 
 pub(crate) fn bundled(game: &Path) -> Check<Vec<Package>> {
-    scan_packages(&files::directory(game, "data")?, true)
+    scan_packages(&files::directory(game, "data")?, true, &info_zip)
 }
 
-fn scan_packages(directory: &Path, bundled: bool) -> Check<Vec<Package>> {
+fn scan_packages(
+    directory: &Path,
+    bundled: bool,
+    zip: &impl Fn(&Path) -> Check<Info>,
+) -> Check<Vec<Package>> {
     let mut available = Vec::new();
     for entry in fs::read_dir(directory).map_err(|_| INVALID)? {
         let entry = entry.map_err(|_| INVALID)?;
@@ -175,7 +187,7 @@ fn scan_packages(directory: &Path, bundled: bool) -> Check<Vec<Package>> {
         let info = if path.is_dir() && files::resolve(&path, "info.json")?.is_some() {
             files::json::<Info>(&path, "info.json", INVALID)?
         } else if path.is_file() && name.to_lowercase().ends_with(".zip") {
-            info_zip(&path)?
+            zip(&path)?
         } else {
             continue;
         };

@@ -282,6 +282,18 @@ impl Fleet {
         })
     }
 
+    /// Terminal operation for a stopped instance being removed from its host.
+    /// Windows refuses to rename its parent while any directory pins remain.
+    pub fn retire_stopped(&self, id: &str) -> io::Result<()> {
+        let mut member = self.member(id)?.reserve()?;
+        if member.state()? != State::Stopped {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        member.game = None;
+        member.instance.retire();
+        Ok(())
+    }
+
     /// Only consider rotation slots confirmed by the current game process.
     pub fn report_source(&self, id: &str) -> io::Result<Option<(String, same_file::Handle)>> {
         let mut server = self.member(id)?.reserve()?;

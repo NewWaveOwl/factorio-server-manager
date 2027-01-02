@@ -5,6 +5,7 @@ mod library;
 mod maintenance;
 mod mods;
 mod overview;
+mod retirement;
 mod shell;
 mod telemetry;
 mod worlds;
@@ -77,7 +78,8 @@ fn signed_in(vm: LiveVm, route: ReadSignal<Route>, role: &str) -> impl IntoView 
             Screen::SwitchWorld=>worlds::switch(vm).into_any(),
             Screen::Help=>maintenance::help(elevated,vm.status.with_untracked(|s|s["source"]=="host")).into_any(),
             Screen::Maintenance if elevated=>maintenance::screen(vm).into_any(),
-            Screen::Dashboard | Screen::Users | Screen::Maintenance=>reports(vm,route).into_any(),
+            Screen::ManageServer if elevated=>retirement::screen(vm).into_any(),
+            Screen::Dashboard | Screen::Users | Screen::ManageServer | Screen::Maintenance=>reports(vm,route).into_any(),
             Screen::Request=>view!{<div class="panels">{move ||forms::request(vm)}</div>}.into_any(),
             Screen::Password=>view!{<div class="panels"><section class="panel">
                 <h2>{move ||tr("Change password")}</h2>
@@ -124,6 +126,7 @@ pub fn dashboard() -> impl IntoView {
             }}
             <main>{move ||match identity.get(){
                 Some((_,_,_,role))=>signed_in(vm,route,&role).into_any(),
+                None if vm.removed.with(|s|s["deleted_server"]==true)=>retirement::done(vm).into_any(),
                 None if vm.unavailable() && vm.just_created.get()=>view!{
                     <section class="empty" role="status">
                         <h2>{move ||tr("Server created")}</h2>

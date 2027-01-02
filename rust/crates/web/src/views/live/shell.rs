@@ -111,6 +111,9 @@ pub(super) fn account(vm: LiveVm, data: &Value, elevated: bool) -> impl IntoView
                 {elevated.then(||view!{<button class="action" popovertarget="settings" popovertargetaction="hide" disabled=move ||vm.busy.get() on:click=move |_|{
                     vm.show(Screen::Maintenance);vm.submit("diagnostics",json!({}));
                 }>{label("maintenance",tr("Maintenance"))}</button>})}
+                {(data["role"]=="owner" && data["worlds"]["primary"]==false).then(||view!{
+                    <button class="action" popovertarget="settings" popovertargetaction="hide" disabled=move ||vm.busy.get() on:click=move |_|vm.show(Screen::ManageServer)>{move ||tr("Server management")}</button>
+                })}
             </div>
             {elevated.then(||view!{<button class="action" disabled=move ||vm.busy.get() on:click=move |_|{
                 vm.show(Screen::Users);vm.submit("admin",json!({}));

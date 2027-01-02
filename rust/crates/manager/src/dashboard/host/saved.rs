@@ -59,6 +59,7 @@ enum State {
 pub(super) struct Reports {
     memory: u32,
     state: Mutex<State>,
+    reader: Mutex<Option<Reader>>,
 }
 
 impl Reports {
@@ -66,6 +67,7 @@ impl Reports {
         Self {
             memory: memory.min(2048),
             state: Default::default(),
+            reader: Default::default(),
         }
     }
 
@@ -88,28 +90,45 @@ impl Reports {
         }
     }
 
+    pub fn release(&self) {
+        *self.state.lock().unwrap() = State::Loading;
+        self.reader.lock().unwrap().take();
+    }
+
     pub fn start(&self, host: &Arc<Host>) {
         let weak = Arc::downgrade(host);
         let memory = self.memory;
         std::thread::spawn(move || {
-            let mut reader = None;
             while let Some(host) = weak.upgrade() {
-                let channel = &host.reports.as_ref().unwrap().state;
+                let Ok(lease) = host.retirement.read() else {
+                    break;
+                };
+                let reports = host.reports.as_ref().unwrap();
+                let channel = &reports.state;
                 if let Ok(current) = Stamp::read(&host)
                     && !matches!(&*channel.lock().unwrap(), State::Ready(s, _) if s == &current)
                 {
-                    let result = read(&host.root, memory, &mut reader, &current);
+                    let result = read(
+                        &host.root,
+                        memory,
+                        &mut reports.reader.lock().unwrap(),
+                        &current,
+                    );
                     if Stamp::read(&host).is_ok_and(|stamp| stamp == current) {
                         let failed = result.is_err();
                         *channel.lock().unwrap() = result
                             .map(|value| State::Ready(current, value))
                             .unwrap_or(State::Failed);
                         if failed {
+                            drop(lease);
+                            drop(host);
                             std::thread::sleep(Duration::from_secs(30));
                             continue;
                         }
                     }
                 }
+                drop(lease);
+                drop(host);
                 std::thread::sleep(Duration::from_secs(2));
             }
         });

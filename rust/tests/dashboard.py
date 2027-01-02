@@ -17,6 +17,7 @@ from pathlib import Path
 import requests
 from playwright.sync_api import sync_playwright
 
+import dashboard_setup
 import dashboard_archives
 import dashboard_preview
 import dashboard_worlds
@@ -44,7 +45,7 @@ def otp(key):
     return f"{number % 1000000:06}"
 
 
-class Dashboard(dashboard_archives.Archives, dashboard_locales.Locales, dashboard_content.Content, dashboard_dlc.Expansion, dashboard_worlds.ManagedWorlds,
+class Dashboard(dashboard_setup.Setup, dashboard_archives.Archives, dashboard_locales.Locales, dashboard_content.Content, dashboard_dlc.Expansion, dashboard_worlds.ManagedWorlds,
                 dashboard_host.HostedGame, dashboard_preview.PreviewMods, unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

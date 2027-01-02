@@ -13,6 +13,7 @@ pub(super) struct Plan<'a> {
     pub identity: String,
     pub game: String,
     staged: BTreeMap<String, PathBuf>,
+    portal: BTreeMap<String, String>,
 }
 
 impl<'a> Plan<'a> {
@@ -70,6 +71,7 @@ impl<'a> Plan<'a> {
             identity,
             game,
             staged,
+            portal,
         })
     }
 
@@ -132,8 +134,14 @@ impl<'a> Plan<'a> {
             Some(dir) => dir.directory().ok_or(MOD_CONFLICT)?,
             None => path,
         };
-        self.host
-            .job_mods(data, &self.install, &mods, self.receipt, &self.staged)?;
+        self.host.job_mods(
+            data,
+            &self.install,
+            &mods,
+            self.receipt,
+            &self.staged,
+            &self.portal,
+        )?;
         if !data["startup"].is_null() {
             let discover = data["operation"] == "discover";
             let declared = if discover {
@@ -211,9 +219,6 @@ impl Host {
     }
 
     pub(super) fn checked_inputs(&self) -> Result<Value> {
-        let mods = self
-            .maps
-            .tree(&files::directory(&self.root, "game/mods")?)?;
-        inputs_with_mods(&self.root, mods)
+        self.maps.inputs(&self.root)
     }
 }

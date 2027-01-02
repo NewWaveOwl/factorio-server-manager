@@ -13,7 +13,7 @@
 .generator .gen-title,.generator .gen-actions,.generator .preview-tools,.generator .map-caption {
     display:flex; align-items:center; gap:10px;
 }
-.generator .discovery {
+.generator .map-validation, .generator .discovery {
     background:#262425; padding:9px 12px; box-shadow:var(--recess); color:#ddd9d2; font-size:14px;
 }
 .generator .discovery > div:first-child { display:flex; justify-content:space-between; gap:8px; color:#ffcd7b; }

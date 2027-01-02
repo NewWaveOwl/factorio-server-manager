@@ -36,13 +36,15 @@ impl Host {
         if !crypto::valid_digest(id) {
             return Err(Error::invalid(INVALID));
         }
+        retirement::recover(&self.root, id)?;
         let root = files::directory(&self.root, &format!("servers/{id}"))?;
         let child = maintenance::open(&root)?;
+        let maps = map_cache::Cache::new(self.maps.key, &root);
         let address = self.child_address(port)?;
         if child["schema"] != 1
             || child["instance"] != id
             || child["endpoint"] != address.to_string()
-            || child["inputs"] != inputs(&root)?
+            || child["inputs"] != maps.inputs(&root)?
         {
             return Err(Error::invalid(INVALID));
         }
@@ -50,7 +52,7 @@ impl Host {
             root,
             &child,
             self.activated.then_some(address),
-            self.child_options(),
+            self.child_options(maps),
         )
     }
 
@@ -209,11 +211,12 @@ impl Host {
         let file = fs::File::create_new(root.join("host.json"))?;
         serde_json::to_writer(&file, &receipt)?;
         file.sync_all()?;
+        let maps = map_cache::Cache::new(self.maps.key, &root);
         let host = Host::load(
             root,
             &receipt,
             self.activated.then_some(address),
-            self.child_options(),
+            self.child_options(maps),
         )?;
         let instance = catalog::Instance {
             summary: catalog::Summary::child(name, version.into(), port, active),

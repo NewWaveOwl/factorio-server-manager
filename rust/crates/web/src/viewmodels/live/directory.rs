@@ -42,6 +42,7 @@ impl LiveVm {
         }
         let logout = !self.viewer_only && !self.snapshot.with_untracked(Value::is_null);
         self.just_created.set(false);
+        self.removed.set(Value::Null);
         self.clear();
         self.list.set(Value::Null);
         self.instance.set(id);

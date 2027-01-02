@@ -32,13 +32,18 @@ fn bundled(install: &Path, version: &str) -> Result<BTreeSet<String>> {
 }
 
 impl Expansion {
-    pub fn configure(state: &Path, path: &Path, receipt: &Value) -> Result<Self> {
+    pub fn configure(
+        state: &Path,
+        path: &Path,
+        receipt: &Value,
+        maps: &map_cache::Cache,
+    ) -> Result<Self> {
         // Existing instances own their installations. A missing draft source
         // must not prevent the host from opening them after a restart.
         let source = if let Ok(root) = tree::source(path) {
             tree::outside(state, &root)?;
             tree::outside(&root, state)?;
-            Source::open(state, root, receipt).ok()
+            Source::open(state, root, receipt, maps).ok()
         } else {
             None
         };
@@ -74,7 +79,7 @@ impl Expansion {
 }
 
 impl Source {
-    fn open(state: &Path, root: PathBuf, receipt: &Value) -> Result<Self> {
+    fn open(state: &Path, root: PathBuf, receipt: &Value, maps: &map_cache::Cache) -> Result<Self> {
         let version = receipt["version"].as_str().ok_or(Error::invalid(INVALID))?;
         let current = bundled(&files::directory(state, "install")?, version)?;
         let available = bundled(&root, version)?;
@@ -86,7 +91,7 @@ impl Source {
         files::file(&root, "data/server-settings.example.json", INVALID)?;
         let exe = format!("bin/x64/factorio{}", std::env::consts::EXE_SUFFIX);
         let work = tempfile::tempdir_in(state)?;
-        let binary = Tree::read(&files::directory(&root, "bin")?)?.key();
+        let binary = maps.tree(&files::directory(&root, "bin")?)?;
         crate::discovery::check_version(work.path(), &files::file(&root, &exe, INVALID)?, version)?;
         Ok(Self {
             root,

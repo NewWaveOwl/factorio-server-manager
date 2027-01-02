@@ -8,7 +8,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use std::time::Instant;
 
 mod archives;
-mod identity;
+pub(super) mod identity;
 mod options;
 mod prepare;
 mod regenerate;
@@ -193,6 +193,14 @@ impl Host {
         Ok(json!({"selected":name}))
     }
 
+    pub(super) fn warm_sources(&self) -> Result<()> {
+        self.checked_game(&files::directory(&self.root, "install")?)?;
+        if let Some(expansion) = self.expansion.catalog() {
+            self.checked_game(expansion)?;
+        }
+        Ok(())
+    }
+
     pub fn world_job(&self, data: &Value) -> Result<Job> {
         self.run_world(data, None)
     }
@@ -203,7 +211,7 @@ impl Host {
         }
         let op = data["operation"].as_str().ok_or(Error::DENIED)?;
         let receipt: Value = files::json(&self.root, "host.json", INVALID)?;
-        let current = if matches!(op, "discover" | "preview") {
+        let current = if matches!(op, "discover" | "preview" | "validate") {
             self.checked_inputs()?
         } else {
             inputs(&self.root)?
@@ -246,7 +254,7 @@ impl Host {
         // Terrain can be preloaded before the operator names the world.
         // Named previews keep their original, stricter confirmation contract.
         let name = match data.get("name") {
-            None if matches!(op, "preview" | "export") => None,
+            None if matches!(op, "preview" | "export" | "validate") => None,
             Some(Value::String(s)) if valid_name(s) => Some(s.as_str()),
             _ => return Err(Error::invalid("Invalid name")),
         };
@@ -286,6 +294,22 @@ impl Host {
             code
         ]);
         let binding = json!([data["session_id"], inputs_key]);
+        // Freeplay can skip the bitmap. Bind the same checked settings to
+        // the session. Scenarios still require a verified converted save.
+        if op == "validate" {
+            if scenario.is_some() || !draft.creatable() {
+                return Err(Error::invalid("Preview required for this map"));
+            }
+            plan.verify()?;
+            return Ok(Job::Done(generator.issue(
+                binding,
+                name,
+                &draft,
+                None,
+                Value::Null,
+                None,
+            )));
+        }
         let terrain = terrain::Terrain::new(&plan, &config, &draft, code)?;
         let images = terrain.entry(draft.settings.seed);
         if op == "preview" {
