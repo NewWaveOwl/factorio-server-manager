@@ -242,6 +242,14 @@ async fn perform(
             .and_then(|game| game.find(&id))
             .ok_or(Error::DENIED)?;
         let operation = ctx.text("operation").to_owned();
+        if action == "world" && matches!(operation.as_str(), "review-server" | "delete-server") {
+            if actor.role != "owner" || host.primary || server.summary.child_port.is_none() {
+                return Err(Error::DENIED);
+            }
+            let primary = shared.host.as_ref().ok_or(Error::DENIED)?;
+            let result = primary.retire(store, host, &actor.name, data).await?;
+            return Ok(Json(result).into_response());
+        }
         if action == "portal" {
             if !host.primary || !portal_allowed(&server.profile, &actor.role, &peer) {
                 return Err(Error::DENIED);
@@ -279,6 +287,7 @@ async fn perform(
                 operation.as_str(),
                 "discover"
                     | "preview"
+                    | "validate"
                     | "create"
                     | "switch"
                     | "export"

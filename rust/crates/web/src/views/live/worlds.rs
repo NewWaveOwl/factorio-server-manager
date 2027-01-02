@@ -215,6 +215,12 @@ pub(super) fn designer(vm: LiveVm) -> impl IntoView {
                 </div>
                 <div hidden=move||!map()||!g.visible.get()>{preview::pane(g)}</div>
             </fieldset>
+            <div class="map-validation" role="status" hidden=move||!map()||!g.skip.get()||g.discovering()||g.editing.get().is_some()>
+                {move ||if g.fresh.get(){tr("Spawn preview skipped. Map settings verified.")}else if vm.busy.get(){tr("Checking map settings…")}else{tr("Spawn preview skipped.")}}
+                {move ||(!vm.busy.get()&&!g.fresh.get()&&!vm.notice.with(Notice::is_empty)).then(||view!{
+                    <button type="button" class="plate" on:click=move |_|if vm.map_catalog.with_untracked(Value::is_null){g.choose(g.vanilla.get_untracked(),vm.pack.get_untracked())}else{g.preview()}>{move ||tr("Retry")}</button>
+                })}
+            </div>
             <div class="discovery" hidden=move||!g.discovering()||g.editing.get().is_some()>
                 <div><strong role="status">{move||tr(&g.discovery_label()).to_owned()}</strong><time>{elapsed}</time></div>
                 <div class="discovery-track" role="progressbar" aria-label=move ||tr("Preparing map settings")></div>
@@ -224,7 +230,10 @@ pub(super) fn designer(vm: LiveVm) -> impl IntoView {
                 <button type="button" class="plate" disabled=move||vm.busy.get() on:click=move |_|vm.show(Screen::Dashboard)>{move ||tr("Cancel")}</button>
                 {server.then(||view!{<button type="button" class="plate back" hidden=move||step.get()==0 on:click=move |_|step.update(|s|*s=s.saturating_sub(1))>{move ||tr("Back")}</button>})}
                 <div class="ribs"></div>
-                <button type="button" class="plate" hidden=move||!map() on:click=move |_|g.visible.update(|v|*v = !*v)>
+                <button type="button" class="plate" hidden=move||!(map() || (step.get()==1 && g.scenario.with(String::is_empty))) on:click=move |_|g.toggle_preview()>
+                    {move||if g.skip.get(){tr("Enable spawn preview")}else{tr("Skip spawn preview")}}
+                </button>
+                <button type="button" class="plate" hidden=move||!map()||g.skip.get() on:click=move |_|g.visible.update(|v|*v = !*v)>
                     {move||if g.visible.get(){tr("Close preview")}else{tr("Show preview")}}
                 </button>
                 {move||if server&&step.get()!=4{

@@ -108,6 +108,9 @@ pub(super) fn start(host: &Arc<Host>) {
         loop {
             std::thread::sleep(Duration::from_secs(2));
             let Some(host) = weak.upgrade() else { break };
+            let Ok(_lease) = host.retirement.read() else {
+                break;
+            };
             let (probe, epoch) = {
                 let activity = host.activity.lock().unwrap();
                 if matches!(

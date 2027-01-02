@@ -138,7 +138,14 @@ impl Instance {
         })
     }
 
+    pub(crate) fn retire(&mut self) {
+        self.directories.clear();
+    }
+
     pub(crate) fn check_directories(&self) -> io::Result<()> {
+        if self.directories.is_empty() {
+            return Err(io::Error::other("instance retired"));
+        }
         for (path, id) in &self.directories {
             if !fs::symlink_metadata(path)?.is_dir() || &same_file::Handle::from_path(path)? != id {
                 return Err(io::Error::other("instance directory changed"));

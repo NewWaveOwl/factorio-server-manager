@@ -1,8 +1,5 @@
 use super::*;
-use crate::{
-    dashboard::icons,
-    workshop::installed::{Installed, archives},
-};
+use crate::workshop::installed::{Installed, archives};
 
 pub(super) struct CatalogCache {
     version: String,
@@ -24,6 +21,7 @@ impl CatalogCache {
 
 impl Host {
     fn inventory(&self) -> Result<Arc<Installed>> {
+        let _lease = self.retirement.read()?;
         let mut cache = self.content.lock().unwrap();
         let receipt: Value = files::json(&self.root, "host.json", INVALID)?;
         let version = receipt["version"].as_str().ok_or(Error::invalid(INVALID))?;
@@ -49,7 +47,8 @@ impl Host {
                 &mods,
                 version,
                 &archives(portal.as_deref(), None)?,
-                Some(icons::mod_thumbnail),
+                Some(&|path| self.maps.thumbnail(path)),
+                |file| self.maps.mod_info(file),
             )?);
             if let Some(inputs) = inputs {
                 let next = CatalogCache {
@@ -143,6 +142,7 @@ impl Host {
         path: &Path,
         receipt: &Value,
         staged: &BTreeMap<String, PathBuf>,
+        verified: &BTreeMap<String, String>,
     ) -> Result<()> {
         let source = files::directory(&self.root, "game/mods")?;
         let expected = receipt["inputs"]["mods"]
@@ -163,9 +163,11 @@ impl Host {
             }
             source_tree.copy_into_empty(&source, path)?;
             let original = files::json(path, "mod-list.json", INVALID)?;
-            let installed = Installed::scan(install, path, version, staged, None)?;
+            let installed = Installed::scan(install, &source, version, staged, None, |file| {
+                self.maps.mod_info(file)
+            })?;
             let list = installed.list(pins, original)?;
-            installed.copy_staged(pins, path)?;
+            installed.copy_staged(pins, path, verified)?;
             list
         } else {
             // An omitted expansion can be enabled automatically by Factorio.

@@ -157,7 +157,9 @@ impl Host {
         let state = self.fleet.status(&self.id)?.state;
         // Fleet reports Failed only after reaping the child. Any remaining
         // ownership marker makes the state Unknown, including at select time.
-        let allowed = if op == "delete-backups" {
+        let allowed = if op == "delete-server" {
+            !self.primary && state == State::Stopped
+        } else if op == "delete-backups" {
             matches!(state, State::Running | State::Stopped | State::Failed)
         } else if matches!(
             op,
@@ -186,6 +188,27 @@ impl Host {
     }
 
     pub fn begin(self: &Arc<Self>) {
+        if self.primary {
+            // One low-concurrency pass per manager. Do not hold the child
+            // registry while walking large installations or block game launch.
+            let mut pending = vec![Arc::downgrade(self)];
+            pending.extend(
+                self.children
+                    .lock()
+                    .unwrap()
+                    .values()
+                    .filter_map(|slot| slot.host.as_ref().map(Arc::downgrade)),
+            );
+            std::thread::spawn(move || {
+                for weak in pending {
+                    if let Some(host) = weak.upgrade()
+                        && let Ok(_lease) = host.retirement.read()
+                    {
+                        let _ = host.warm_sources();
+                    }
+                }
+            });
+        }
         monitor::start(self);
         for child in self
             .children
@@ -203,10 +226,12 @@ impl Host {
             reports.start(self);
         }
         if !self.interval.is_zero() {
-            let host = self.clone();
+            let weak = Arc::downgrade(self);
+            let interval = self.interval;
             tokio::spawn(async move {
                 loop {
-                    tokio::time::sleep(host.interval).await;
+                    tokio::time::sleep(interval).await;
+                    let Some(host) = weak.upgrade() else { break };
                     host.automatic("backup");
                 }
             });

@@ -8,6 +8,7 @@ mod maintenance;
 mod map_cache;
 mod memory;
 mod monitor;
+mod retirement;
 mod saved;
 mod scenarios;
 mod servers;
@@ -47,10 +48,11 @@ fn inputs(root: &Path) -> Result<Value> {
     inputs_with_mods(
         root,
         Tree::read(&files::directory(root, "game/mods")?)?.key(),
+        None,
     )
 }
 
-fn inputs_with_mods(root: &Path, mods: String) -> Result<Value> {
+fn inputs_with_mods(root: &Path, mods: String, bin: Option<&Tree>) -> Result<Value> {
     let binary = format!("install/bin/x64/factorio{}", std::env::consts::EXE_SUFFIX);
     let mut inputs = json!({"location":root,"mods":mods});
     for name in [
@@ -58,7 +60,15 @@ fn inputs_with_mods(root: &Path, mods: String) -> Result<Value> {
         "game/server-settings.json",
         binary.as_str(),
     ] {
-        inputs[name] = digest(&files::file(root, name, INVALID)?)?.into();
+        let path = files::file(root, name, INVALID)?;
+        inputs[name] = if let Some(tree) = bin
+            && name == binary
+            && let Some(hash) = tree.file_digest(name.strip_prefix("install/bin/").unwrap())
+        {
+            hash.into()
+        } else {
+            digest(&path)?.into()
+        };
     }
     if let Some(path) = files::resolve(root, "game/server-adminlist.json")? {
         inputs["admins"] = digest(&path)?.into();
@@ -162,6 +172,7 @@ pub struct Host {
     pub id: String,
     pub activated: bool,
     pub primary: bool,
+    retirement: retirement::Guard,
     address: String,
     game_name: Option<String>,
     children: Mutex<BTreeMap<String, servers::Slot>>,
@@ -181,7 +192,7 @@ pub struct Host {
     autostart: bool,
 }
 struct HostOptions {
-    cache_key: crypto::Key,
+    maps: map_cache::Cache,
     expansion: edition::Expansion,
     interval: u32,
     reports: bool,
@@ -191,9 +202,9 @@ struct HostOptions {
 }
 
 impl Host {
-    fn child_options(&self) -> HostOptions {
+    fn child_options(&self, maps: map_cache::Cache) -> HostOptions {
         HostOptions {
-            cache_key: self.maps.key,
+            maps,
             interval: self.interval.as_secs() as u32,
             reports: self.reports.is_some(),
             autostart: false,
@@ -211,6 +222,7 @@ impl Host {
     ) -> Result<Arc<Self>> {
         let root = tree::source(root)?;
         let receipt = maintenance::open(&root)?;
+        let maps = map_cache::Cache::new(store.key, &root);
         let (args, autostart) = match args {
             [rest @ .., flag] if flag == "--autostart" => (rest, true),
             _ => (args, false),
@@ -222,7 +234,7 @@ impl Host {
         let (args, expansion) = match args {
             [rest @ .., flag, path] if flag == "--expansion" => (
                 rest,
-                edition::Expansion::configure(&root, Path::new(path), &receipt)?,
+                edition::Expansion::configure(&root, Path::new(path), &receipt, &maps)?,
             ),
             _ => (args, Default::default()),
         };
@@ -250,7 +262,7 @@ impl Host {
             .to_owned();
         if receipt["schema"] != 1
             || !store.instances.contains_key(&id)
-            || receipt["inputs"] != inputs(&root)?
+            || receipt["inputs"] != maps.inputs(&root)?
         {
             return Err(Error::invalid(INVALID));
         }
@@ -262,7 +274,7 @@ impl Host {
                 interval,
                 reports,
                 autostart,
-                cache_key: store.key,
+                maps,
                 primary: true,
                 expansion,
                 history: monitor::history(&root).await?,
@@ -321,7 +333,7 @@ impl Host {
         options: HostOptions,
     ) -> Result<Arc<Self>> {
         let HostOptions {
-            cache_key,
+            maps,
             interval,
             reports,
             autostart,
@@ -371,7 +383,8 @@ impl Host {
                 .ok_or(Error::invalid(INVALID))?
                 .into(),
             children: Mutex::default(),
-            maps: map_cache::Cache::new(cache_key),
+            maps,
+            retirement: retirement::Guard::new(&root),
             generator: Mutex::default(),
             previews: worlds::Worker::default(),
             content: Mutex::default(),

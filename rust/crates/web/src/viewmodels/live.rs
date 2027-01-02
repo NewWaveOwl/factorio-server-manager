@@ -55,6 +55,7 @@ pub enum Screen {
     Dashboard,
     Users,
     Maintenance,
+    ManageServer,
     MapDesigner,
     NewServer,
     SwitchWorld,
@@ -108,6 +109,7 @@ pub struct LiveVm {
     pub busy: RwSignal<bool>,
     pub discovery: RwSignal<Option<u64>>,
     pub creating_world: RwSignal<bool>,
+    pub removed: RwSignal<Value>,
     pub just_created: RwSignal<bool>,
     pub challenge: RwSignal<Value>,
     pub language: RwSignal<String>,
@@ -139,6 +141,7 @@ impl LiveVm {
             busy: RwSignal::new(false),
             discovery: RwSignal::new(None),
             creating_world: RwSignal::new(false),
+            removed: RwSignal::new(Value::Null),
             just_created: RwSignal::new(false),
             challenge: RwSignal::new(Value::Null),
             language: RwSignal::new(crate::i18n::preferred()),
@@ -554,6 +557,16 @@ impl LiveVm {
     }
 
     fn world_result(self, value: Value) {
+        if value["deleted_server"] == true {
+            self.clear();
+            self.removed.set(value);
+            self.directory();
+            return;
+        }
+        if value["review_server"].is_string() {
+            self.panel.set(value);
+            return;
+        }
         if value["cancelled"] == true {
             self.panel.set(Value::Null);
             return;
@@ -669,7 +682,7 @@ impl LiveVm {
                 && (response.as_ref().is_ok_and(|v| v["retry_port"] == true)
                     || matches!(
                         data["operation"].as_str(),
-                        Some("preview" | "discover" | "export")
+                        Some("preview" | "validate" | "discover" | "export")
                     ))
             {
                 let sampled = client_ms();
@@ -723,6 +736,11 @@ impl LiveVm {
                     }
                 }
                 Ok(value) if action == "world" => self.world_result(value),
+                Err(_) if action=="world" && matches!(data["operation"].as_str(),Some("review-server"|"delete-server"))=>{
+                    self.panel.set(Value::Null);
+                    self.notice.set("Cannot confirm server removal. Refresh and review the stopped server again.".into());
+                    self.refresh_now();
+                }
                 Err(_) if action == "world" && matches!(data["operation"].as_str(), Some("delete-saves" | "delete-backups")) => {
                     self.notice.set("Deletion could not be confirmed. Check the refreshed list and game status before retrying.".into());
                     self.refresh_now();
@@ -734,7 +752,8 @@ impl LiveVm {
                     if data["operation"] != "switch" && data["operation"]!="export" && !settings_error {
                         self.panel.set(Value::Null);
                     }
-                    if status == 409 && data["operation"] != "switch" {
+                    if status == 409 && matches!(data["operation"].as_str(),Some("preview"|"validate"|"create"|"export")) {
+                        self.panel.set(json!({"refresh_catalog":true}));
                         self.map_catalog.set(Value::Null);
                     }
                     self.notice.set(match status{
@@ -745,7 +764,7 @@ impl LiveVm {
                         409 if discover=>"The game or mod selection changed. Retry discovery with your current selection.",
                         400 if discover=>"Factorio could not load these settings. Check the selected mods, DLC and startup settings.",
                         0 if discover=>"Lost contact while reading map settings. Wait for the server to finish, then retry.",
-                        409=>"Game or selection changed, name or port already in use, or preview expired. Check the selection and rediscover map settings.",
+                        409=>"Check the current name, port and map settings before trying again.",
                         403=>"Only administrators can manage worlds. Check your session.",
                         400=>"Check the world settings, memory limit, name, passwords and game installation.",
                         413=>"Too many custom control settings for one request.",

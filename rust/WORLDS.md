@@ -7,8 +7,8 @@ In a staged Windows **dashboard host**, sign in as an owner or administrator usi
 ### Create a map
 
 1. Open **Saves & Backups → + New map**. The host discovers the installed planets and their available controls in a temporary working directory.
-2. Factorio automatically renders a 512 x 512 spawn preview before naming. The ring marks the map origin. Scripted spawns may differ. Click the image to zoom. Choose a preset and seed, then adjust **Resources**, **Terrain**, **Enemies** or **Advanced**. Controls depend on the installed prototypes. Selecting another preset or planet resets overrides and keeps the seed.
-3. **Auto-update** waits for edits to settle before running another job. For slow packs, turn it off and use the refresh button. Closing the image hides it. A preview expires after 15 minutes. Only matching settings can be created. A different administrator's discovery or preview can replace the outstanding preview. After changing game data, discover settings again. Enter a name using letters, numbers, spaces, hyphens or underscores. The filename will be `Map-<name>.zip`.
+2. By default Factorio renders a 512 x 512 spawn preview before naming. The ring marks the map origin. Scripted spawns may differ. Click the image to zoom. Choose a preset and seed, then adjust **Resources**, **Terrain**, **Enemies** or **Advanced**. Controls depend on the installed prototypes. Selecting another preset or planet resets overrides and keeps the seed.
+3. **Auto-update** waits for edits to settle before running another job. For slow packs, turn it off and use the refresh button. Closing the image hides it. A preview expires after 15 minutes. Only matching settings can be created. A different administrator's discovery or preview can replace the outstanding preview. The wizard refreshes changed settings automatically. Use **Retry discovery** if it fails. Enter a name using letters, numbers, spaces, hyphens or underscores. The filename will be `Map-<name>.zip`.
 4. Choose **Create map**. The generator validates the new ZIP and publishes it under an unused name. The active world stays selected. Factorio supports previewing other planets, but the creation command here supports only Nauvis.
 
 Each slider changes only its own value. For example, raising richness preserves the preset's frequency and size. The [Factorio map generation size aliases](https://lua-api.factorio.com/latest/types/MapGenSize.html) appear as numbers. The starting area slider accepts a minimum of 1/6. You can edit settings while a preview renders. During final creation, the form locks until the manager responds.
@@ -31,7 +31,9 @@ From the primary server, use **+ Create server** in the server selector or **Sav
 4. **Server** — Choose an unused UDP port, player limit, memory cap, game password and separate dashboard owner credentials. The child inherits the primary game interface. Rehearsals stay on loopback. No firewall or VPN policy changes are made.
 5. **Review** — Check the server name, game address, world, enabled versions and limits. Use **Back** to make corrections. The review omits passwords. If another server already uses the port, choose a different port and review again. You can reuse the same preview until it expires or is replaced.
 
-Rediscovering a mod pack keeps the seed and compatible terrain settings. Review any warning about missing planets, presets or resource controls before creating the server. The generator requires a fresh preview after rediscovery.
+Rediscovering a mod pack keeps the seed and compatible terrain settings. Review any warning about missing planets, presets or resource controls before creating the server. The wizard discovers settings after you change packs, confirm a new selection or apply startup settings. It validates the current draft again after rediscovery.
+
+For faster Freeplay setup, select **Skip spawn preview** in **Mods & DLC** before going to **Map**, or use the same button in **Map** or **New map**. This skips the image and extra seed renders. The manager still checks your configuration and issues a short-lived approval for the exact settings. **Enable spawn preview** restores image generation. Scripted scenarios still require conversion.
 
 #### Elevated Rails and Quality without Space Age
 
@@ -54,6 +56,15 @@ If the expansion folder is missing or incompatible, existing servers can still o
 Choose **Create server**, sign into the new instance with its owner account and press **Start**. Each child has its own private account policy, copied installation, mod directory, settings, ownership marker, saves and backups. It starts stopped after a manager restart. The primary host alone honors the boot task’s autostart flag. Children use the same backup interval and save-report setting as the primary. Keep space for installation and mod copies. The primary supports up to 32 additional servers.
 
 Use 0 for unlimited memory. On 64-bit Windows, a nonzero limit must be between 512 and 1048576 MiB. Correcting an invalid memory limit does not require another preview.
+
+### Delete an additional server
+
+1. Select the additional server and sign in as its owner. Use **Save & stop** and wait for **Stopped**. The primary host is protected.
+2. Open **Settings → Server management → Danger zone**. **Keep backups** is on by default. Retained files move to `servers/retained-<instance-id>` under the dashboard state directory on the server PC. They are outside the dashboard archive list.
+3. Choose **Review deletion** and check the server name and estimated file size. Disk space reclaimed can differ. Type the exact name and select **Delete server** within five minutes. If the files or server state change, review again.
+4. Deletion removes that server’s accounts, worlds, mods, settings and history and releases its game port. Clearing **Keep backups** also deletes the backup directory. There is no undo.
+
+The manager detaches the directory before committing removal. On restart it can restore a matching `servers/.retiring-<instance-id>` for a still registered child. After a committed deletion, if cleanup was interrupted or reported incomplete, inspect that directory and the retained backups on the server PC. The manager does not automatically purge unregistered directories.
 
 ### Recover an unavailable server or storage directory
 

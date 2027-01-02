@@ -40,13 +40,14 @@ impl Installed {
         directory: &Path,
         pinned: &str,
         archives: &Map<PathBuf>,
-        thumbnail: Option<fn(PathBuf) -> Option<String>>,
+        thumbnail: Option<&dyn Fn(PathBuf) -> Option<String>>,
+        zip: impl Fn(&Path) -> Check<mods::Info>,
     ) -> Check<Self> {
-        let mut packages = mods::packages(install, directory)?;
+        let mut packages = mods::packages_with(install, directory, &zip)?;
         let enabled = mods::selected(&packages, directory, pinned)?;
         let mut staged = Map::new();
         for (file, path) in archives {
-            let info = mods::info_zip(path)?;
+            let info = zip(path)?;
             if *file != format!("{}_{}.zip", info.name, info.version) {
                 return Err(BAD);
             }
@@ -285,14 +286,16 @@ impl Installed {
         Ok(result)
     }
 
-    pub(crate) fn copy_staged(&self, pins: &Value, to: &Path) -> Check<()> {
+    pub(crate) fn copy_staged(&self, pins: &Value, to: &Path, verified: &Map<String>) -> Check<()> {
         for (id, v) in pins.as_object().ok_or(BAD)? {
             if let Some(file) = self.staged.get(&format!("{id}@{}", v.as_str().ok_or(BAD)?)) {
                 let target = to.join(file.file_name().ok_or(BAD)?);
                 let mut output = fs::File::create_new(&target).map_err(|_| IO)?;
                 io::copy(&mut fs::File::open(file).map_err(|_| IO)?, &mut output)
                     .map_err(|_| IO)?;
-                if digest(file)? != digest(&target)? {
+                if verified.get(file.file_name().and_then(|n| n.to_str()).ok_or(BAD)?)
+                    != Some(&digest(&target)?)
+                {
                     return Err(BAD);
                 }
             }

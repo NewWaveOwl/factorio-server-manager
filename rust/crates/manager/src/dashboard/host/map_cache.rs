@@ -1,5 +1,5 @@
-//! Private, disposable generator results. Only content hashes survive restarts
-//! as part of an entry key. The live source trees must be checked again.
+//! Private, disposable generator results and verified file fingerprints.
+mod index;
 mod watch;
 use super::*;
 use serde::{Serialize, de::DeserializeOwned};
@@ -18,13 +18,33 @@ struct ArchiveBaseline {
 }
 
 pub(super) struct Cache {
+    root: PathBuf,
     archives: Mutex<Option<ArchiveBaseline>>,
+    metadata: Mutex<index::Metadata>,
     ahead: Mutex<BTreeMap<String, String>>,
     pub key: crypto::Key,
     trees: Mutex<BTreeMap<PathBuf, Baseline>>,
 }
 
 impl Cache {
+    pub fn mod_info(&self, path: &Path) -> crate::inspect::Check<crate::mods::Info> {
+        self.metadata.lock().unwrap().get(path)
+    }
+    pub fn thumbnail(&self, path: PathBuf) -> Option<String> {
+        self.metadata.lock().unwrap().thumbnail(path)
+    }
+
+    pub fn close_watches(&self) {
+        self.trees.lock().unwrap().clear();
+        self.archives.lock().unwrap().take();
+    }
+
+    pub fn inputs(&self, root: &Path) -> Result<Value> {
+        let mods = self.tree(&files::directory(root, "game/mods")?)?;
+        let (bin, _) = self.verified(&files::directory(root, "install/bin")?)?;
+        inputs_with_mods(root, mods, Some(&bin))
+    }
+
     // Speculation must not evict the 16 requested images on disk. Keep at
     // most one batch of small images in memory and promote on first use.
     pub fn prefetch<'a>(&self, batch: impl Iterator<Item = (Entry<'a>, String)>) {
@@ -36,11 +56,13 @@ impl Cache {
         *self.ahead.lock().unwrap() = images;
     }
 
-    pub fn new(key: crypto::Key) -> Self {
+    pub fn new(key: crypto::Key, root: &Path) -> Self {
         Self {
+            root: root.into(),
             key,
             trees: Mutex::default(),
             archives: Mutex::default(),
+            metadata: Mutex::default(),
             ahead: Mutex::default(),
         }
     }
@@ -65,13 +87,18 @@ impl Cache {
         }
         *baseline = None;
         let watch = Watch::start(dir);
+        let mut index = index::Index::open(self, dir);
         let mut digests = BTreeMap::new();
         for (name, path) in files {
-            digests.insert(name.clone(), digest(path)?);
+            digests.insert(
+                name.clone(),
+                index.digest(name, &mut fs::File::open(path)?)?,
+            );
         }
         if let Some(watch) = watch
             && watch.unchanged(dir)
         {
+            index.save(true);
             *baseline = Some(ArchiveBaseline {
                 watch,
                 digests: digests.clone(),
@@ -99,7 +126,10 @@ impl Cache {
         let mut previous = None;
         loop {
             let watch = watch::Watch::start(path);
-            let tree = Arc::new(Tree::read(path)?);
+            let mut index = index::Index::open(self, path);
+            let tree = Arc::new(Tree::read_with(path, |name, file| {
+                index.digest(name, file)
+            })?);
             let hash = tree.key();
             if let Some(watch) = watch {
                 if !watch.unchanged(path) {
@@ -112,6 +142,7 @@ impl Cache {
                         _ => return Err(Error(409, "Source changed during verification")),
                     }
                 }
+                index.save(false);
                 trees.insert(
                     path.to_owned(),
                     Baseline {

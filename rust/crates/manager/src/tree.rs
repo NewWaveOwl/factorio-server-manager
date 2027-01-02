@@ -21,11 +21,34 @@ pub(crate) fn unix_nanos(modified: SystemTime) -> i128 {
 
 impl Tree {
     pub fn read(root: &Path) -> Check<Self> {
+        Self::read_with(root, |_, file| Self::digest(file))
+    }
+
+    pub(crate) fn digest(input: &mut fs::File) -> Check<String> {
+        let mut hash = Sha256::new();
+        io::copy(input, &mut hash).map_err(|_| IO)?;
+        Ok(format!("{:x}", hash.finalize()))
+    }
+
+    #[cfg(feature = "dashboard")]
+    pub(crate) fn file_digest(&self, relative: &str) -> Option<&str> {
+        self.0.get(relative)?.as_deref()
+    }
+
+    pub(crate) fn read_with(
+        root: &Path,
+        mut digest: impl FnMut(&str, &mut fs::File) -> Check<String>,
+    ) -> Check<Self> {
         let mut tree = Self(BTreeMap::new());
-        tree.walk(root, "")?;
+        tree.walk(root, "", &mut digest)?;
         Ok(tree)
     }
-    fn walk(&mut self, root: &Path, prefix: &str) -> Check<()> {
+    fn walk(
+        &mut self,
+        root: &Path,
+        prefix: &str,
+        digest: &mut impl FnMut(&str, &mut fs::File) -> Check<String>,
+    ) -> Check<()> {
         for item in fs::read_dir(root.join(prefix)).map_err(|_| IO)? {
             let item = item.map_err(|_| IO)?;
             let name = item.file_name().into_string().map_err(|_| IO)?;
@@ -33,12 +56,10 @@ impl Tree {
             let path = files::resolve(root, &relative)?.ok_or(IO)?;
             if path.is_dir() {
                 self.0.insert(relative.clone(), None);
-                self.walk(root, &format!("{relative}/"))?;
+                self.walk(root, &format!("{relative}/"), digest)?;
             } else if path.is_file() {
                 let mut input = fs::File::open(&path).map_err(|_| IO)?;
-                let mut hash = Sha256::new();
-                io::copy(&mut input, &mut hash).map_err(|_| IO)?;
-                let mut digest = format!("{:x}", hash.finalize());
+                let mut digest = digest(&relative, &mut input)?;
                 // Direct save ZIPs are ordered by mtime, then name. Preserve
                 // subsecond changes without invalidating mods touched by a copy.
                 if path

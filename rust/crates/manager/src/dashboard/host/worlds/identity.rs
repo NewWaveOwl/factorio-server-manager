@@ -1,12 +1,12 @@
 use super::*;
 
 #[cfg(windows)]
-pub(super) type Id = (u64, u64);
+pub(in crate::dashboard::host) type Id = (u64, u64);
 #[cfg(unix)]
-pub(super) type Id = (u64, u64, Option<std::time::SystemTime>);
+pub(in crate::dashboard::host) type Id = (u64, u64, Option<std::time::SystemTime>);
 
 #[cfg(unix)]
-pub(super) fn identity(path: &Path) -> Option<Id> {
+pub(in crate::dashboard::host) fn identity(path: &Path) -> Option<Id> {
     use std::os::unix::fs::MetadataExt;
     let m = fs::symlink_metadata(path).ok()?;
     // Include birth time where available to distinguish recycled inodes.
@@ -14,7 +14,7 @@ pub(super) fn identity(path: &Path) -> Option<Id> {
 }
 
 #[cfg(windows)]
-pub(super) fn identity(path: &Path) -> Option<Id> {
+pub(in crate::dashboard::host) fn identity(path: &Path) -> Option<Id> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::*;
     let file = fs::File::options()
